@@ -1,0 +1,447 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ContentType {
+  URL
+  PDF
+  TEXT
+}
+
+enum ArticleStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum IngestionJobType {
+  URL
+  PDF_STORAGE
+}
+
+enum IngestionJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum FeedType {
+  LIBRARY
+  DISCOVER
+}
+
+enum FeedEventType {
+  IMPRESSION
+  VIEW
+  COMPLETE
+  HIGHLIGHT
+  SAVE
+}
+
+enum GoalType {
+  DAILY_MINUTES
+  DAILY_INSIGHTS
+  WEEKLY_MINUTES
+  WEEKLY_ARTICLES
+  WEEKLY_HIGHLIGHTS
+}
+
+enum NotificationType {
+  DAILY_REMINDER
+  STREAK_REMINDER
+  WEEKLY_REPORT
+  QUOTE_REVIEW
+  ARTICLE_NUDGE
+  MASCOT_EVOLUTION
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+enum MascotForm {
+  SPARK
+  GLOW
+  BLOOM
+  GUIDE
+  SAGE
+}
+
+model User {
+  id             String      @id @default(uuid())
+  supabaseAuthId String      @unique
+  email          String      @unique
+  displayName    String?
+  bio            String?
+  avatarUrl      String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  interests      Interest[]
+  savedItems     SavedItem[]
+  highlights     Highlight[]
+  feedEvents     FeedEvent[]
+  engagementProfile UserEngagementProfile?
+  dailyReadingStats DailyReadingStat[]
+  readingSessions   ReadingSession[]
+  savedQuotes       SavedQuote[]
+  weeklyLearningReports WeeklyLearningReport[]
+  engagementGoals   EngagementGoal[]
+  mascotProgress    MascotProgress?
+  notificationPreference NotificationPreference?
+  notificationEvents NotificationEvent[]
+  offlineSyncEvents OfflineSyncEvent[]
+  recommendationProfile UserRecommendationProfile?
+  ingestionJobs IngestionJob[]
+  bookmarks    Bookmark[]
+}
+
+model Interest {
+  id        String   @id @default(uuid())
+  userId    String
+  topic     String
+  weight    Float    @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topic])
+  @@index([userId, weight])
+}
+
+model Article {
+  id             String        @id @default(uuid())
+  sourceType     ContentType
+  status         ArticleStatus @default(PROCESSING)
+  originalUrl    String?
+  canonicalUrl   String?
+  title          String
+  author         String?
+  imageUrl       String?
+  content        String
+  excerpt        String?
+  storagePath    String?
+  wordCount      Int           @default(0)
+  estimatedMins  Int           @default(0)
+  language       String?
+  contentHash    String?       @unique
+  isDiscoverable Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  chunks         Chunk[]
+  savedItems     SavedItem[]
+  highlights     Highlight[]
+  feedEvents     FeedEvent[]
+  savedQuotes    SavedQuote[]
+  feature        ArticleFeature?
+  similarityEdgesFrom ArticleSimilarity[] @relation("ArticleSimilarityFrom")
+  similarityEdgesTo   ArticleSimilarity[] @relation("ArticleSimilarityTo")
+  ingestionJobs       IngestionJob[]
+  bookmarks           Bookmark[]
+
+  @@index([status, isDiscoverable, createdAt])
+}
+
+model Chunk {
+  id            String      @id @default(uuid())
+  articleId     String
+  sequence      Int
+  title         String?
+  content       String
+  wordCount     Int
+  charStart     Int
+  charEnd       Int
+  estimatedSecs Int
+  createdAt     DateTime    @default(now())
+  article       Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  highlights    Highlight[]
+  feedEvents    FeedEvent[]
+
+  @@unique([articleId, sequence])
+  @@index([articleId, sequence])
+}
+
+model SavedItem {
+  id          String    @id @default(uuid())
+  userId      String
+  articleId   String
+  createdAt   DateTime  @default(now())
+  lastChunkId String?
+  completedAt DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article     Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId, createdAt])
+}
+
+model Highlight {
+  id          String    @id @default(uuid())
+  userId      String
+  articleId   String
+  chunkId     String
+  text        String
+  note        String?
+  startOffset Int
+  endOffset   Int
+  savedToQuotes Boolean  @default(false)
+  reviewCount Int        @default(0)
+  lastReviewedAt DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article     Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  chunk       Chunk     @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  savedQuotes SavedQuote[]
+
+  @@index([userId, createdAt])
+  @@index([articleId, chunkId])
+}
+
+model FeedEvent {
+  id        String        @id @default(uuid())
+  userId    String
+  articleId String
+  chunkId   String?
+  feedType  FeedType
+  eventType FeedEventType
+  dwellMs   Int?
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article   Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  chunk     Chunk?        @relation(fields: [chunkId], references: [id], onDelete: SetNull)
+
+  @@index([userId, feedType, createdAt])
+  @@index([articleId, eventType, createdAt])
+}
+
+model UserEngagementProfile {
+  userId              String   @id
+  knowledgeScore      Int      @default(0)
+  currentStreakDays   Int      @default(0)
+  longestStreakDays   Int      @default(0)
+  lastQualifiedReadAt DateTime?
+  weeklyGoalMinutes   Int      @default(35)
+  restTokens          Int      @default(1)
+  dailyInsightGoal    Int      @default(3)
+  mascotLevel         Int      @default(1)
+  mascotXp            Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DailyReadingStat {
+  id                String   @id @default(uuid())
+  userId            String
+  date              DateTime
+  minutesRead       Int      @default(0)
+  cardsCompleted    Int      @default(0)
+  articlesFinished  Int      @default(0)
+  highlightsCreated Int      @default(0)
+  quotesSaved       Int      @default(0)
+  summariesReviewed Int      @default(0)
+  sessionCount      Int      @default(0)
+  streakQualified   Boolean  @default(false)
+  knowledgeDelta    Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model ReadingSession {
+  id                String   @id @default(uuid())
+  userId            String
+  startedAt         DateTime
+  endedAt           DateTime?
+  durationSeconds   Int      @default(0)
+  cardsViewed       Int      @default(0)
+  cardsCompleted    Int      @default(0)
+  articlesFinished  Int      @default(0)
+  highlightsCreated Int      @default(0)
+  offline           Boolean  @default(false)
+  source            String?
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
+
+model SavedQuote {
+  id            String     @id @default(uuid())
+  userId        String
+  articleId     String
+  highlightId   String?
+  text          String
+  note          String?
+  topicTagsJson Json?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article       Article    @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  highlight     Highlight? @relation(fields: [highlightId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+model WeeklyLearningReport {
+  id                  String   @id @default(uuid())
+  userId              String
+  weekStart           DateTime
+  minutesRead         Int      @default(0)
+  articlesFinished    Int      @default(0)
+  highlightsCreated   Int      @default(0)
+  quotesSaved         Int      @default(0)
+  topTopicsJson       Json?
+  knowledgeScoreDelta Int      @default(0)
+  summaryText         String?
+  createdAt           DateTime @default(now())
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart])
+  @@index([userId, weekStart])
+}
+
+model EngagementGoal {
+  id           String   @id @default(uuid())
+  userId       String
+  goalType     GoalType
+  targetValue  Int
+  currentValue Int      @default(0)
+  periodStart  DateTime
+  periodEnd    DateTime
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, periodStart, periodEnd])
+}
+
+model MascotProgress {
+  userId          String     @id
+  level           Int        @default(1)
+  xp              Int        @default(0)
+  currentForm     MascotForm @default(SPARK)
+  lastEvolutionAt DateTime?
+  moodState       String?
+  accessoriesJson Json?
+  updatedAt       DateTime   @updatedAt
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationPreference {
+  userId                String   @id
+  dailyReminderEnabled  Boolean  @default(true)
+  weeklyReportEnabled   Boolean  @default(true)
+  streakReminderEnabled Boolean  @default(true)
+  preferredHour         Int      @default(19)
+  timezone              String   @default("UTC")
+  updatedAt             DateTime @updatedAt
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationEvent {
+  id          String             @id @default(uuid())
+  userId      String
+  type        NotificationType
+  payloadJson Json?
+  scheduledAt DateTime
+  sentAt      DateTime?
+  status      NotificationStatus @default(PENDING)
+  createdAt   DateTime           @default(now())
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, scheduledAt])
+}
+
+model OfflineSyncEvent {
+  id              String   @id @default(uuid())
+  userId          String
+  clientEventId   String
+  eventType       String
+  payloadJson     Json
+  clientCreatedAt DateTime
+  syncedAt        DateTime?
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientEventId])
+  @@index([userId, syncedAt])
+}
+
+model ArticleFeature {
+  articleId          String   @id
+  topicsJson         Json?
+  keywordsJson       Json?
+  embeddingJson      Json?
+  popularityScore    Float    @default(0)
+  completionScore    Float    @default(0)
+  engagementScore    Float    @default(0)
+  qualityScore       Float    @default(0)
+  updatedAt          DateTime @updatedAt
+  article            Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+model UserRecommendationProfile {
+  userId                String   @id
+  explicitTopicsJson    Json?
+  implicitTopicsJson    Json?
+  embeddingJson         Json?
+  recentEmbeddingJson   Json?
+  updatedAt             DateTime @updatedAt
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ArticleSimilarity {
+  articleId        String
+  similarArticleId String
+  score            Float
+  updatedAt        DateTime @updatedAt
+  article          Article  @relation("ArticleSimilarityFrom", fields: [articleId], references: [id], onDelete: Cascade)
+  similarArticle   Article  @relation("ArticleSimilarityTo", fields: [similarArticleId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, similarArticleId])
+  @@index([articleId, score])
+}
+
+model IngestionJob {
+  id             String             @id @default(uuid())
+  userId         String
+  articleId      String
+  type           IngestionJobType
+  status         IngestionJobStatus @default(PENDING)
+  payloadJson    Json
+  errorMessage   String?
+  attempts       Int                @default(0)
+  scheduledAt    DateTime           @default(now())
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article        Article            @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledAt])
+  @@index([userId, createdAt])
+}
+
+model Bookmark {
+  id        String   @id @default(uuid())
+  userId    String
+  articleId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId, createdAt])
+}

@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "DeepScroll",
+    "slug": "deepscroll",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#F7F1E3"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F1E3"
+      }
+    },
+    "plugins": [
+      "expo-constants"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
